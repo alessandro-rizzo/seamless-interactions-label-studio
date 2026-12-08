@@ -22,6 +22,27 @@ export interface SynchronizedVideoPlayerRef {
   stop: () => void;
 }
 
+type VideoStatus = "loading" | "ready" | "error";
+
+function VideoStatusOverlay({ status }: { status: VideoStatus }) {
+  if (status === "ready") return null;
+
+  return (
+    <div className="absolute inset-0 z-10 flex items-center justify-center text-white">
+      {status === "error" ? (
+        <p role="alert" className="px-4 text-center text-sm">
+          Video could not load. Reload the page to try again.
+        </p>
+      ) : (
+        <div className="flex flex-col items-center gap-2">
+          <div className="h-8 w-8 animate-spin rounded-full border-b-2 border-white" />
+          <p className="text-sm">Loading video...</p>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export const SynchronizedVideoPlayer = forwardRef<
   SynchronizedVideoPlayerRef,
   SynchronizedVideoPlayerProps
@@ -35,23 +56,18 @@ export const SynchronizedVideoPlayer = forwardRef<
     const [isPlaying, setIsPlaying] = useState(false);
     const [currentTime, setCurrentTime] = useState(0);
     const [duration, setDuration] = useState(0);
-    const [video1Loading, setVideo1Loading] = useState(true);
-    const [video2Loading, setVideo2Loading] = useState(true);
+    const [video1Status, setVideo1Status] = useState<VideoStatus>("loading");
+    const [video2Status, setVideo2Status] = useState<VideoStatus>("loading");
+    const hasVideoError = video1Status === "error" || video2Status === "error";
     const hasPlayedRef = useRef(false);
 
-    // Expose stop method to parent via ref
-    useImperativeHandle(ref, () => ({
-      stop: () => {
-        const video1 = video1Ref.current;
-        const video2 = video2Ref.current;
+    const stop = useCallback(() => {
+      video1Ref.current?.pause();
+      video2Ref.current?.pause();
+      setIsPlaying(false);
+    }, []);
 
-        if (video1 && video2) {
-          video1.pause();
-          video2.pause();
-          setIsPlaying(false);
-        }
-      },
-    }));
+    useImperativeHandle(ref, () => ({ stop }), [stop]);
 
     useEffect(() => {
       const video1 = video1Ref.current;
@@ -68,22 +84,33 @@ export const SynchronizedVideoPlayer = forwardRef<
       };
 
       const handleLoadedMetadata = () => {
-        setDuration(Math.max(video1.duration, video2.duration));
+        const durations = [video1.duration, video2.duration].filter(
+          Number.isFinite,
+        );
+        setDuration(Math.max(0, ...durations));
       };
 
       const handleVideo1LoadedMetadata = () => {
-        setVideo1Loading(false);
+        setVideo1Status("ready");
         handleLoadedMetadata();
       };
 
       const handleVideo2LoadedMetadata = () => {
-        setVideo2Loading(false);
+        setVideo2Status("ready");
         handleLoadedMetadata();
       };
 
       video1.addEventListener("timeupdate", handleTimeUpdate);
       video1.addEventListener("loadedmetadata", handleVideo1LoadedMetadata);
       video2.addEventListener("loadedmetadata", handleVideo2LoadedMetadata);
+
+      // Media requests can finish before the player hydrates.
+      if (video1.error) setVideo1Status("error");
+      else if (video1.readyState >= video1.HAVE_METADATA)
+        handleVideo1LoadedMetadata();
+      if (video2.error) setVideo2Status("error");
+      else if (video2.readyState >= video2.HAVE_METADATA)
+        handleVideo2LoadedMetadata();
 
       return () => {
         video1.removeEventListener("timeupdate", handleTimeUpdate);
@@ -102,25 +129,29 @@ export const SynchronizedVideoPlayer = forwardRef<
       const video1 = video1Ref.current;
       const video2 = video2Ref.current;
 
-      if (!video1 || !video2) return;
+      if (!video1 || !video2 || hasVideoError) return;
 
       if (isPlaying) {
-        video1.pause();
-        video2.pause();
-      } else {
-        // Trigger onFirstPlay callback on first play
-        if (!hasPlayedRef.current) {
-          hasPlayedRef.current = true;
-          onFirstPlay?.();
-        }
-        // Sync videos before playing
-        video2.currentTime = video1.currentTime;
-        video1.play();
-        video2.play();
+        stop();
+        return;
       }
 
-      setIsPlaying(!isPlaying);
-    }, [isPlaying, onFirstPlay]);
+      // Sync videos before playing.
+      video2.currentTime = video1.currentTime;
+      setIsPlaying(true);
+      Promise.all([video1.play(), video2.play()]).then(
+        () => {
+          if (!hasPlayedRef.current) {
+            hasPlayedRef.current = true;
+            onFirstPlay?.();
+          }
+        },
+        (error) => {
+          // Pausing a pending play request aborts its promise.
+          if (error.name !== "AbortError") stop();
+        },
+      );
+    }, [hasVideoError, isPlaying, onFirstPlay, stop]);
 
     // Spacebar to toggle play/pause
     useEffect(() => {
@@ -165,24 +196,21 @@ export const SynchronizedVideoPlayer = forwardRef<
           {/* Video 1 */}
           <div className="flex flex-col gap-1">
             <div className="relative bg-black rounded-lg overflow-hidden max-h-[68vh]">
-              {video1Loading && (
-                <div className="absolute inset-0 flex items-center justify-center text-white z-10">
-                  <div className="flex flex-col items-center gap-2">
-                    <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-white"></div>
-                    <p className="text-sm">Loading video...</p>
-                  </div>
-                </div>
-              )}
+              <VideoStatusOverlay status={video1Status} />
               <video
                 ref={video1Ref}
+                src={video1Src}
                 className="w-full h-full max-h-[68vh] object-contain"
                 preload="metadata"
+                playsInline
                 onPlay={() => setIsPlaying(true)}
                 onPause={() => setIsPlaying(false)}
-                onLoadStart={() => setVideo1Loading(true)}
-              >
-                <source src={video1Src} type="video/mp4" />
-              </video>
+                onLoadStart={() => setVideo1Status("loading")}
+                onError={() => {
+                  setVideo1Status("error");
+                  stop();
+                }}
+              />
             </div>
             <span className="text-xs font-mono text-muted-foreground tracking-wide">
               {participant1Label}
@@ -192,24 +220,21 @@ export const SynchronizedVideoPlayer = forwardRef<
           {/* Video 2 */}
           <div className="flex flex-col gap-1">
             <div className="relative bg-black rounded-lg overflow-hidden max-h-[68vh]">
-              {video2Loading && (
-                <div className="absolute inset-0 flex items-center justify-center text-white z-10">
-                  <div className="flex flex-col items-center gap-2">
-                    <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-white"></div>
-                    <p className="text-sm">Loading video...</p>
-                  </div>
-                </div>
-              )}
+              <VideoStatusOverlay status={video2Status} />
               <video
                 ref={video2Ref}
+                src={video2Src}
                 className="w-full h-full max-h-[68vh] object-contain"
                 preload="metadata"
+                playsInline
                 onPlay={() => setIsPlaying(true)}
                 onPause={() => setIsPlaying(false)}
-                onLoadStart={() => setVideo2Loading(true)}
-              >
-                <source src={video2Src} type="video/mp4" />
-              </video>
+                onLoadStart={() => setVideo2Status("loading")}
+                onError={() => {
+                  setVideo2Status("error");
+                  stop();
+                }}
+              />
             </div>
             <span className="text-xs font-mono text-muted-foreground tracking-wide">
               {participant2Label}
@@ -222,7 +247,8 @@ export const SynchronizedVideoPlayer = forwardRef<
           <div className="flex items-center gap-4">
             <button
               onClick={togglePlayPause}
-              className="p-2 rounded-lg bg-primary text-primary-foreground hover:opacity-90 transition-opacity"
+              disabled={hasVideoError}
+              className="p-2 rounded-lg bg-primary text-primary-foreground hover:opacity-90 transition-opacity disabled:opacity-50"
               aria-label={isPlaying ? "Pause" : "Play"}
             >
               {isPlaying ? <Pause size={20} /> : <Play size={20} />}
@@ -234,11 +260,13 @@ export const SynchronizedVideoPlayer = forwardRef<
               </span>
               <input
                 type="range"
+                aria-label="Seek video"
                 min="0"
                 max={duration || 0}
                 step="0.1"
                 value={currentTime}
                 onChange={handleSeek}
+                disabled={hasVideoError}
                 className="flex-1"
               />
               <span className="text-sm font-mono">{formatTime(duration)}</span>

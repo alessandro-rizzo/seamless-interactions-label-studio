@@ -83,6 +83,8 @@ pnpm dev
 
 Open [http://localhost:3000](http://localhost:3000) in your browser.
 
+Use [local sign-in](#local-sign-in-without-google) to develop without Google OAuth.
+
 **See [SETUP.md](./SETUP.md) for detailed setup instructions, production deployment, and troubleshooting.**
 
 ## Authentication
@@ -97,7 +99,17 @@ The application uses **Google OAuth** via [NextAuth.js v5](https://authjs.dev/) 
 4. **1-Hour Expiration** - Sessions automatically expire after 1 hour of inactivity
 5. **Per-User Isolation** - Each user sees only their own annotations and statistics
 
-### Local Development Setup
+### Local Sign-In Without Google
+
+With the local PostgreSQL database and `.env` from Quick Start, run:
+
+```bash
+pnpm dev:local
+```
+
+Open [http://localhost:3000](http://localhost:3000) and choose **Continue as Local Developer**. The app saves annotations under a dedicated account in your local database. This command listens on loopback and enables local sign-in in development mode. The `.env` file still needs `DATABASE_URL` and `NEXTAUTH_SECRET`. Generate a session secret with `openssl rand -base64 32`.
+
+### Google OAuth Setup for Local Development
 
 1. **Get Google OAuth Credentials**:
    - Visit [Google Cloud Console](https://console.cloud.google.com/apis/credentials)
@@ -121,14 +133,10 @@ The application uses **Google OAuth** via [NextAuth.js v5](https://authjs.dev/) 
 
 3. **Configure Email Allowlist**:
 
-   Edit `lib/auth.ts` to add authorized user emails:
+   Set the comma-separated list of authorized emails in `.env`:
 
-   ```typescript
-   const allowedEmails = [
-     "user1@gmail.com",
-     "user2@example.com",
-     // Add more authorized emails here
-   ];
+   ```bash
+   ALLOWED_EMAILS="user1@gmail.com,user2@example.com"
    ```
 
 4. **Sign In**:

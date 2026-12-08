@@ -20,8 +20,14 @@ export interface VideoMetadata {
 /**
  * Construct streaming endpoint URL for a video file
  */
-function getStreamingUrl(fileId: string, label: string, split: string): string {
-  return `/api/video?fileId=${encodeURIComponent(fileId)}&label=${encodeURIComponent(label)}&split=${encodeURIComponent(split)}`;
+export function getStreamingUrl(
+  fileId: string,
+  label: string,
+  split: string,
+): string {
+  // Bypass redirects and media responses cached under the old URL.
+  const params = new URLSearchParams({ fileId, label, split, v: "2" });
+  return `/api/video?${params}`;
 }
 
 /**

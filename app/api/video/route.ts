@@ -52,17 +52,18 @@ export async function GET(request: NextRequest) {
       );
       return NextResponse.json(
         { error: `Video not found: ${s3Response.statusText}` },
-        { status: s3Response.status },
+        {
+          status: s3Response.status,
+          headers: { "Cache-Control": "no-store" },
+        },
       );
     }
 
-    // Prepare response headers with aggressive caching
+    // The dataset's MP4 objects may be labeled as binary or XML in storage.
     const responseHeaders: HeadersInit = {
-      "Content-Type": s3Response.headers.get("Content-Type") || "video/mp4",
+      "Content-Type": "video/mp4",
       "Accept-Ranges": "bytes",
-      // Cache for 24 hours, serve stale content for 7 days while revalidating
-      "Cache-Control":
-        "public, max-age=86400, stale-while-revalidate=604800, immutable",
+      "Cache-Control": "private, max-age=86400",
     };
 
     // Copy important headers from S3 response
@@ -87,7 +88,7 @@ export async function GET(request: NextRequest) {
     console.error("Error streaming video:", error);
     return NextResponse.json(
       { error: "Failed to stream video" },
-      { status: 500 },
+      { status: 500, headers: { "Cache-Control": "no-store" } },
     );
   }
 }

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/db";
 import { auth } from "@/lib/auth";
+import { getStreamingUrl } from "@/lib/dataset";
 
 export async function GET(request: NextRequest) {
   try {
@@ -174,8 +175,16 @@ export async function GET(request: NextRequest) {
       split: video.split,
       fileId1: video.fileId1,
       fileId2: video.fileId2,
-      participant1VideoPath: `/api/video?fileId=${encodeURIComponent(video.fileId1)}&label=${encodeURIComponent(video.label)}&split=${encodeURIComponent(video.split)}`,
-      participant2VideoPath: `/api/video?fileId=${encodeURIComponent(video.fileId2)}&label=${encodeURIComponent(video.label)}&split=${encodeURIComponent(video.split)}`,
+      participant1VideoPath: getStreamingUrl(
+        video.fileId1,
+        video.label,
+        video.split,
+      ),
+      participant2VideoPath: getStreamingUrl(
+        video.fileId2,
+        video.label,
+        video.split,
+      ),
       annotatedAt: annotationDateMap.get(video.videoId) || null,
     }));
 

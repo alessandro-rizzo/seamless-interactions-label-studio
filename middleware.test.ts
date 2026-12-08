@@ -43,6 +43,14 @@ describe("Middleware", () => {
   });
 
   describe("Protected routes", () => {
+    it("prevents browsers from caching video sign-in redirects", () => {
+      const request = createRequest("/api/video?fileId=example");
+      const response = middleware(request);
+
+      expect(response.status).toBe(307);
+      expect(response.headers.get("Cache-Control")).toBe("no-store");
+    });
+
     it("should redirect to sign-in when accessing home without session", () => {
       const request = createRequest("/", false);
       const response = middleware(request);

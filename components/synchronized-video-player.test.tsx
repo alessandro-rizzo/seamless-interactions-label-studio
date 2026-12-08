@@ -32,6 +32,17 @@ describe("SynchronizedVideoPlayer", () => {
     expect(playButton).toBeInTheDocument();
   });
 
+  it("shows a failed video instead of its loading spinner", () => {
+    const { container } = render(<SynchronizedVideoPlayer {...defaultProps} />);
+    const [firstVideo] = container.querySelectorAll("video");
+
+    fireEvent.error(firstVideo);
+
+    expect(screen.getByRole("alert")).toHaveTextContent("Video could not load");
+    expect(screen.getAllByText("Loading video...")).toHaveLength(1);
+    expect(screen.getByRole("button", { name: "Play" })).toBeDisabled();
+  });
+
   it("should toggle play/pause when button is clicked", async () => {
     render(<SynchronizedVideoPlayer {...defaultProps} />);
 

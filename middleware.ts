@@ -25,7 +25,9 @@ export function middleware(request: NextRequest) {
   // Redirect unauthenticated users to sign-in
   if (!sessionCookie) {
     const signInUrl = new URL("/auth/signin", request.url);
-    return NextResponse.redirect(signInUrl);
+    return NextResponse.redirect(signInUrl, {
+      headers: { "Cache-Control": "no-store" },
+    });
   }
 
   return response;

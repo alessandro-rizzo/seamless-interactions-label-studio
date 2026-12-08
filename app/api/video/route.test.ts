@@ -50,7 +50,7 @@ describe("/api/video", () => {
         status: 200,
         body: mockStream,
         headers: new Headers({
-          "Content-Type": "video/mp4",
+          "Content-Type": "binary/octet-stream",
           "Content-Length": "1000000",
         }),
       });
@@ -65,7 +65,7 @@ describe("/api/video", () => {
           expect(response.headers.get("Content-Type")).toBe("video/mp4");
           expect(response.headers.get("Accept-Ranges")).toBe("bytes");
           expect(response.headers.get("Cache-Control")).toBe(
-            "public, max-age=86400, stale-while-revalidate=604800, immutable",
+            "private, max-age=86400",
           );
 
           // Verify S3 URL was constructed correctly
@@ -88,7 +88,7 @@ describe("/api/video", () => {
         status: 206,
         body: mockStream,
         headers: new Headers({
-          "Content-Type": "video/mp4",
+          "Content-Type": "application/xml",
           "Content-Length": "500",
           "Content-Range": "bytes 0-499/1000000",
         }),
@@ -165,6 +165,7 @@ describe("/api/video", () => {
           const data = await response.json();
 
           expect(response.status).toBe(404);
+          expect(response.headers.get("Cache-Control")).toBe("no-store");
           expect(data.error).toContain("Video not found");
         },
       });

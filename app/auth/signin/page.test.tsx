@@ -2,11 +2,14 @@
  * @jest-environment jsdom
  */
 import { render, screen } from "@testing-library/react";
+import { isLocalSignInEnabled } from "@/lib/auth";
 import SignInPage from "./page";
 
 // Mock the auth signIn function
 jest.mock("@/lib/auth", () => ({
+  isLocalSignInEnabled: jest.fn(() => false),
   signIn: jest.fn(),
+  signInLocally: jest.fn(),
 }));
 
 describe("SignInPage", () => {
@@ -17,6 +20,21 @@ describe("SignInPage", () => {
       name: /sign in with google/i,
     });
     expect(signInButton).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /continue as local developer/i }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("offers local sign-in when development sign-in is enabled", () => {
+    jest.mocked(isLocalSignInEnabled).mockReturnValueOnce(true);
+    render(<SignInPage />);
+
+    expect(
+      screen.getByRole("button", { name: /continue as local developer/i }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /sign in with google/i }),
+    ).not.toBeInTheDocument();
   });
 
   it("should render Google logo in button", () => {
